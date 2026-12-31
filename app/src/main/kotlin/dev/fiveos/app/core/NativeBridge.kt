@@ -26,8 +26,88 @@ data class RuntimeSelfTestResult(
 )
 
 object NativeBridge {
+    @Volatile
+    var isNativeLoaded: Boolean = false
+        private set
+
+    @Volatile
+    var nativeLoadError: String? = null
+        private set
+
     init {
-        System.loadLibrary("fiveos_bridge")
+        try {
+            System.loadLibrary("fiveos_bridge")
+            isNativeLoaded = true
+        } catch (t: Throwable) {
+            isNativeLoaded = false
+            nativeLoadError = "${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
+
+    fun safeProbeHardware(): String {
+        if (!isNativeLoaded) return "{}"
+        return runCatching { nativeProbeHardware() }.getOrDefault("{}")
+    }
+
+    fun safeStartDisplayBridge(socketPath: String, scalePercent: Int, refreshHz: Int): Boolean {
+        if (!isNativeLoaded) return false
+        return runCatching { nativeStartDisplayBridge(socketPath, scalePercent, refreshHz) }.getOrDefault(false)
+    }
+
+    fun safeAttachSurface(surface: Surface?, panelW: Int, panelH: Int) {
+        if (!isNativeLoaded) return
+        runCatching { nativeAttachSurface(surface, panelW, panelH) }
+    }
+
+    fun safeDetachSurface() {
+        if (!isNativeLoaded) return
+        runCatching { nativeDetachSurface() }
+    }
+
+    fun safeOnVsync(vsyncNs: Long, hz: Int) {
+        if (!isNativeLoaded) return
+        runCatching { nativeOnVsync(vsyncNs, hz) }
+    }
+
+    fun safeSendTouch(action: Int, pointerId: Int, nx: Float, ny: Float, timeNs: Long) {
+        if (!isNativeLoaded) return
+        runCatching { nativeSendTouch(action, pointerId, nx, ny, timeNs) }
+    }
+
+    fun safeSetDemoMode(enable: Boolean) {
+        if (!isNativeLoaded) return
+        runCatching { nativeSetDemoMode(enable) }
+    }
+
+    fun safeStopDisplayBridge() {
+        if (!isNativeLoaded) return
+        runCatching { nativeStopDisplayBridge() }
+    }
+
+    fun safeStartAudioBridge(socketPath: String): Boolean {
+        if (!isNativeLoaded) return false
+        return runCatching { nativeStartAudioBridge(socketPath) }.getOrDefault(false)
+    }
+
+    fun safeStopAudioBridge() {
+        if (!isNativeLoaded) return
+        runCatching { nativeStopAudioBridge() }
+    }
+
+    fun safeUnpackSystemImage(imagePath: String, dstRootfsDir: String): String {
+        if (!isNativeLoaded) return "ERR:Native bridge library failed to load: ${nativeLoadError ?: "unknown"}"
+        return runCatching { nativeUnpackSystemImage(imagePath, dstRootfsDir) }
+            .getOrElse { "ERR:${it.javaClass.simpleName}: ${it.message}" }
+    }
+
+    fun safeStartVsockGpuHost(port: Int): Boolean {
+        if (!isNativeLoaded) return false
+        return runCatching { nativeStartVsockGpuHost(port) }.getOrDefault(false)
+    }
+
+    fun safeStopVsockGpuHost() {
+        if (!isNativeLoaded) return
+        runCatching { nativeStopVsockGpuHost() }
     }
 
     external fun nativeProbeHardware(): String
@@ -46,8 +126,9 @@ object NativeBridge {
     external fun nativeStopVsockGpuHost()
 
     fun getDisplayStats(): DisplayFrameStats {
-        val raw = nativeGetDisplayStats()
-        if (raw.size < 7) {
+        if (!isNativeLoaded) return DisplayFrameStats(0, 0f, 0, 0, 0, 0, 60)
+        val raw = runCatching { nativeGetDisplayStats() }.getOrNull()
+        if (raw == null || raw.size < 7) {
             return DisplayFrameStats(0, 0f, 0, 0, 0, 0, 60)
         }
         return DisplayFrameStats(

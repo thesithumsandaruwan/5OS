@@ -45,14 +45,19 @@ object EngineOrchestrator {
 
     fun startDemoZeroCopy(context: Context, profile: DeviceProfile): Result<Unit> {
         stopActive()
+        if (!dev.fiveos.app.core.NativeBridge.isNativeLoaded) {
+            return Result.failure(
+                IllegalStateException("Native bridge not loaded: ${dev.fiveos.app.core.NativeBridge.nativeLoadError ?: "unknown"}"),
+            )
+        }
         val demoSocket = java.io.File(context.cacheDir, "demo_display.sock")
-        val ok = dev.fiveos.app.core.NativeBridge.nativeStartDisplayBridge(
+        val ok = dev.fiveos.app.core.NativeBridge.safeStartDisplayBridge(
             demoSocket.absolutePath,
             profile.recommendedRenderScale,
             profile.panelRefreshHz,
         )
         if (!ok) return Result.failure(IllegalStateException("Failed to start zero-copy display bridge"))
-        dev.fiveos.app.core.NativeBridge.nativeSetDemoMode(true)
+        dev.fiveos.app.core.NativeBridge.safeSetDemoMode(true)
         _state.value = EngineSessionState(
             running = true,
             demoMode = true,
@@ -98,12 +103,12 @@ object EngineOrchestrator {
     }
 
     fun stopActive() {
-        dev.fiveos.app.core.NativeBridge.nativeSetDemoMode(false)
+        dev.fiveos.app.core.NativeBridge.safeSetDemoMode(false)
         activeEngine?.stop()
         activeEngine = null
-        dev.fiveos.app.core.NativeBridge.nativeStopDisplayBridge()
-        dev.fiveos.app.core.NativeBridge.nativeStopAudioBridge()
-        dev.fiveos.app.core.NativeBridge.nativeStopVsockGpuHost()
+        dev.fiveos.app.core.NativeBridge.safeStopDisplayBridge()
+        dev.fiveos.app.core.NativeBridge.safeStopAudioBridge()
+        dev.fiveos.app.core.NativeBridge.safeStopVsockGpuHost()
         _state.value = _state.value.copy(
             running = false,
             demoMode = false,

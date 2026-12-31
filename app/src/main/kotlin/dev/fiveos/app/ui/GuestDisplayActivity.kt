@@ -65,8 +65,6 @@ class GuestDisplayActivity : ComponentActivity(), Choreographer.FrameCallback {
             display?.refreshRate?.toInt() ?: 120
         }.getOrDefault(120).coerceIn(60, 144)
 
-        hideSystemBars()
-
         setContent {
             FiveOsTheme {
                 GuestDisplayScreen(
@@ -80,6 +78,11 @@ class GuestDisplayActivity : ComponentActivity(), Choreographer.FrameCallback {
                 )
             }
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     override fun onResume() {
@@ -97,14 +100,16 @@ class GuestDisplayActivity : ComponentActivity(), Choreographer.FrameCallback {
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!vsyncActive) return
-        NativeBridge.nativeOnVsync(frameTimeNanos, refreshHz)
+        NativeBridge.safeOnVsync(frameTimeNanos, refreshHz)
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     private fun hideSystemBars() {
-        window.insetsController?.let { ctrl ->
-            ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-            ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        runCatching {
+            window.insetsController?.let { ctrl ->
+                ctrl.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
         }
     }
 
@@ -112,15 +117,15 @@ class GuestDisplayActivity : ComponentActivity(), Choreographer.FrameCallback {
         sv.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 val f = holder.surfaceFrame
-                NativeBridge.nativeAttachSurface(holder.surface, f.width(), f.height())
+                NativeBridge.safeAttachSurface(holder.surface, f.width(), f.height())
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                NativeBridge.nativeAttachSurface(holder.surface, width, height)
+                NativeBridge.safeAttachSurface(holder.surface, width, height)
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
-                NativeBridge.nativeDetachSurface()
+                NativeBridge.safeDetachSurface()
             }
         })
         sv.setOnTouchListener { view: View, ev: MotionEvent ->
@@ -128,7 +133,7 @@ class GuestDisplayActivity : ComponentActivity(), Choreographer.FrameCallback {
             val h = view.height.coerceAtLeast(1).toFloat()
             val idx = ev.actionIndex
             val pid = ev.getPointerId(idx)
-            NativeBridge.nativeSendTouch(
+            NativeBridge.safeSendTouch(
                 ev.actionMasked,
                 pid,
                 ev.getX(idx) / w,

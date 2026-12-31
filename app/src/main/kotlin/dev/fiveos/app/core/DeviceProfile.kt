@@ -62,25 +62,35 @@ data class DeviceProfile(
 
     companion object {
         fun probe(context: Context): DeviceProfile {
-            val rawJson = NativeBridge.nativeProbeHardware()
+            val rawJson = NativeBridge.safeProbeHardware()
             val j = runCatching { JSONObject(rawJson) }.getOrDefault(JSONObject())
 
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val mi = ActivityManager.MemoryInfo()
-            am.getMemoryInfo(mi)
-            val totalRamGb = mi.totalMem / (1024f * 1024f * 1024f)
+            val totalRamGb = runCatching {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                val mi = ActivityManager.MemoryInfo()
+                am?.getMemoryInfo(mi)
+                mi.totalMem / (1024f * 1024f * 1024f)
+            }.getOrDefault(8.0f)
 
-            val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val bounds = wm.currentWindowMetrics.bounds
+            val (panelW, panelH) = runCatching {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                val b = wm?.currentWindowMetrics?.bounds
+                if (b != null && b.width() > 0 && b.height() > 0) b.width() to b.height() else 1080 to 2392
+            }.getOrDefault(1080 to 2392)
+
             val hz = runCatching {
                 @Suppress("DEPRECATION")
                 context.display?.refreshRate?.toInt() ?: 60
             }.getOrDefault(60).coerceIn(60, 144)
 
-            val avfManage = context.checkSelfPermission("android.permission.MANAGE_VIRTUAL_MACHINE") ==
-                PackageManager.PERMISSION_GRANTED
-            val avfCustom = context.checkSelfPermission("android.permission.USE_CUSTOM_VIRTUAL_MACHINE") ==
-                PackageManager.PERMISSION_GRANTED
+            val avfManage = runCatching {
+                context.checkSelfPermission("android.permission.MANAGE_VIRTUAL_MACHINE") ==
+                    PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
+            val avfCustom = runCatching {
+                context.checkSelfPermission("android.permission.USE_CUSTOM_VIRTUAL_MACHINE") ==
+                    PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false)
 
             val isMediaTek = j.optBoolean("isMediaTek", false)
             val isMaliJm = j.optBoolean("isMaliJobManager", false)
@@ -99,17 +109,18 @@ data class DeviceProfile(
                     "Universal ARM64 Tuned: Zero-Copy AHardwareBuffer + ASurfaceControl"
             }
 
+            val fallbackSoc = runCatching { Build.SOC_MODEL }.getOrDefault("")
             return DeviceProfile(
-                manufacturer = Build.MANUFACTURER,
-                brand = Build.BRAND,
-                model = Build.MODEL,
-                deviceCodename = Build.DEVICE,
-                androidVersion = Build.VERSION.RELEASE,
+                manufacturer = Build.MANUFACTURER ?: "Android",
+                brand = Build.BRAND ?: "",
+                model = Build.MODEL ?: "ARM64",
+                deviceCodename = Build.DEVICE ?: "",
+                androidVersion = Build.VERSION.RELEASE ?: "",
                 sdkInt = Build.VERSION.SDK_INT,
                 hyperOsVersion = j.optString("hyperOsVersion", ""),
                 totalRamGb = totalRamGb,
-                panelWidth = bounds.width(),
-                panelHeight = bounds.height(),
+                panelWidth = panelW,
+                panelHeight = panelH,
                 panelRefreshHz = hz,
                 kernelRelease = j.optString("kernelRelease", "unknown"),
                 pageSize = j.optInt("pageSize", 4096),
@@ -130,8 +141,8 @@ data class DeviceProfile(
                 devKgslAccessible = j.optBoolean("devKgslAccessible", false),
                 recommendedGpuTier = j.optInt("recommendedGpuTier", 1),
                 recommendedRenderScale = j.optInt("recommendedRenderScale", 75),
-                socModel = j.optString("socModel", Build.SOC_MODEL),
-                boardPlatform = j.optString("boardPlatform", Build.HARDWARE),
+                socModel = j.optString("socModel", fallbackSoc),
+                boardPlatform = j.optString("boardPlatform", Build.HARDWARE ?: ""),
                 avfVmSupported = j.optBoolean("avfVmSupported", false),
                 avfProtectedVmSupported = j.optBoolean("avfProtectedVmSupported", false),
                 avfPermissionGranted = avfManage,

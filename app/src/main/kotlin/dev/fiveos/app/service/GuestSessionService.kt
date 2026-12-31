@@ -7,8 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
-import dev.fiveos.app.MainActivity
 import dev.fiveos.app.engines.EngineOrchestrator
 import dev.fiveos.app.ui.GuestDisplayActivity
 
@@ -18,14 +19,25 @@ class GuestSessionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             EngineOrchestrator.stopActive()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return START_NOT_STICKY
         }
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "5OS Session"
         ensureChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(title))
+        val notif = buildNotification(title)
+        val started = runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notif)
+            }
+        }
+        if (started.isFailure) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -35,7 +47,7 @@ class GuestSessionService : Service() {
     }
 
     private fun ensureChannel() {
-        val nm = getSystemService(NotificationManager::class.java)
+        val nm = getSystemService(NotificationManager::class.java) ?: return
         val ch = NotificationChannel(
             CHANNEL_ID,
             "Guest OS Sessions",
@@ -76,12 +88,16 @@ class GuestSessionService : Service() {
         const val EXTRA_TITLE = "extra_title"
 
         fun start(context: Context, title: String) {
-            val intent = Intent(context, GuestSessionService::class.java).putExtra(EXTRA_TITLE, title)
-            context.startForegroundService(intent)
+            runCatching {
+                val intent = Intent(context, GuestSessionService::class.java).putExtra(EXTRA_TITLE, title)
+                context.startForegroundService(intent)
+            }
         }
 
         fun stop(context: Context) {
-            context.startService(Intent(context, GuestSessionService::class.java).setAction(ACTION_STOP))
+            runCatching {
+                context.stopService(Intent(context, GuestSessionService::class.java))
+            }
         }
     }
 }

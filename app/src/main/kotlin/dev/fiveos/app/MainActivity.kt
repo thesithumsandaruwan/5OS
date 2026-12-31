@@ -77,6 +77,7 @@ private fun FiveOsRootShell() {
 
     var selfTest by remember { mutableStateOf<RuntimeSelfTestResult?>(null) }
     var runningTest by remember { mutableStateOf(false) }
+    var lastCrash by remember { mutableStateOf(FiveOsApp.readLastCrash(ctx)) }
 
     var renderScale by remember { mutableIntStateOf(profile.recommendedRenderScale) }
     var reduceBlur by remember { mutableStateOf(profile.isMaliJobManager) }
@@ -148,6 +149,12 @@ private fun FiveOsRootShell() {
                     session = session,
                     importBusyId = importBusyId,
                     importStatus = importStatus,
+                    nativeLoadError = NativeBridge.nativeLoadError,
+                    lastCrash = lastCrash,
+                    onDismissCrash = {
+                        FiveOsApp.clearLastCrash(ctx)
+                        lastCrash = null
+                    },
                     onStartDemo = {
                         val res = EngineOrchestrator.startDemoZeroCopy(ctx, profile)
                         if (res.isSuccess) {
@@ -188,6 +195,8 @@ private fun FiveOsRootShell() {
                     profile = profile,
                     selfTest = selfTest,
                     runningTest = runningTest,
+                    nativeLoadError = NativeBridge.nativeLoadError,
+                    lastCrash = lastCrash,
                     onRunSelfTest = {
                         runningTest = true
                         scope.launch {

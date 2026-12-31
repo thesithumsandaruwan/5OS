@@ -45,7 +45,7 @@ class HengeFallbackEngine : OsEngine {
 
         val runDir = container.runDir(context).apply { mkdirs() }
         val dispSock = File(runDir, "display.sock")
-        NativeBridge.nativeStartDisplayBridge(dispSock.absolutePath, container.renderScalePercent, container.targetHz)
+        NativeBridge.safeStartDisplayBridge(dispSock.absolutePath, container.renderScalePercent, container.targetHz)
 
         val ramMb = if (profile.totalRamGb >= 11f) 4096 else 2560
         val smp = (profile.cpuCount / 2).coerceIn(2, 6)

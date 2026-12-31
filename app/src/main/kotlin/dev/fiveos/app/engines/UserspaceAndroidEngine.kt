@@ -40,7 +40,7 @@ class UserspaceAndroidEngine : OsEngine {
         val audioSock = File(runDir, "audio.sock")
 
         // 1. Start host Zero-Copy AHardwareBuffer + ASurfaceControl 120Hz bridge
-        if (!NativeBridge.nativeStartDisplayBridge(
+        if (!NativeBridge.safeStartDisplayBridge(
                 displaySock.absolutePath,
                 container.renderScalePercent,
                 container.targetHz,
@@ -51,7 +51,7 @@ class UserspaceAndroidEngine : OsEngine {
         onLog("[Engine A] Display bridge active (${container.renderScalePercent}% DPU-scaled @ ${container.targetHz}Hz)")
 
         // 2. Start host Low-Latency AAudio bridge
-        val audioOk = NativeBridge.nativeStartAudioBridge(audioSock.absolutePath)
+        val audioOk = NativeBridge.safeStartAudioBridge(audioSock.absolutePath)
         onLog("[Engine A] AAudio bridge: ${if (audioOk) "48kHz low-latency ready" else "unavailable"}")
 
         // 3. Stage libfiveos_hald.so inside guest /sbin/fiveos_hald so libfiveos_rt.so loads it in virtual rootfs

@@ -52,7 +52,7 @@ class AvfHypervisorEngine : OsEngine {
         }
 
         // Start our AF_VSOCK GPU/Display host listener BEFORE launching crosvm!
-        val vsockOk = NativeBridge.nativeStartVsockGpuHost(5580)
+        val vsockOk = NativeBridge.safeStartVsockGpuHost(5580)
         onLog("[Engine B] AF_VSOCK GPU bridge (port 5580): ${if (vsockOk) "ACTIVE" else "fallback to serial/display"}")
 
         return runCatching {

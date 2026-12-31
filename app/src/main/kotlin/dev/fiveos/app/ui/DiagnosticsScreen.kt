@@ -37,6 +37,8 @@ fun DiagnosticsScreen(
     profile: DeviceProfile,
     selfTest: RuntimeSelfTestResult?,
     runningTest: Boolean,
+    nativeLoadError: String? = null,
+    lastCrash: String? = null,
     onRunSelfTest: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -95,7 +97,7 @@ fun DiagnosticsScreen(
                             Text(if (runningTest) "Benchmarking..." else "Run Live Self-Test", color = Color(0xFF03101B), fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(onClick = {
-                            val report = buildReport(profile, selfTest)
+                            val report = buildReport(profile, selfTest, nativeLoadError, lastCrash)
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("5OS Probe", report))
                             Toast.makeText(ctx, "Diagnostic report copied", Toast.LENGTH_SHORT).show()
@@ -115,6 +117,11 @@ fun DiagnosticsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Detailed Hardware Telemetry", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    MetricRow(
+                        "Native Bridge (.so)",
+                        if (nativeLoadError == null) "Loaded OK (static libc++)" else "FAILED: $nativeLoadError",
+                        if (nativeLoadError == null) AccentEmerald else AccentRose,
+                    )
                     MetricRow("Device", "${profile.manufacturer} ${profile.model} (${profile.deviceCodename})")
                     MetricRow("Host OS", "Android ${profile.androidVersion} (SDK ${profile.sdkInt}) ${profile.hyperOsVersion}")
                     MetricRow("SoC / Platform", "${profile.socModel.ifEmpty { profile.boardPlatform }} (${profile.cpuCount} cores)")
@@ -152,8 +159,14 @@ private fun MetricRow(label: String, value: String, valueColor: Color = TextPrim
     }
 }
 
-private fun buildReport(p: DeviceProfile, st: RuntimeSelfTestResult?): String = buildString {
+private fun buildReport(
+    p: DeviceProfile,
+    st: RuntimeSelfTestResult?,
+    nativeLoadError: String?,
+    lastCrash: String?,
+): String = buildString {
     appendLine("=== 5OS Hardware & Runtime Report ===")
+    appendLine("NativeBridge: ${nativeLoadError ?: "OK"}")
     appendLine("Device: ${p.manufacturer} ${p.model} (${p.deviceCodename})")
     appendLine("Android: ${p.androidVersion} (SDK ${p.sdkInt}) ${p.hyperOsVersion}")
     appendLine("SoC: ${p.socModel} / ${p.boardPlatform} · ${p.cpuCount} cores · ${"%.1f".format(p.totalRamGb)} GB RAM")
@@ -162,4 +175,8 @@ private fun buildReport(p: DeviceProfile, st: RuntimeSelfTestResult?): String = 
     appendLine("Zero-Copy: AHB=${p.hasAHardwareBuffer}, memfd=${p.hasMemfd}, affinity=${p.affinityUnlocked}")
     appendLine("AVF: vm=${p.avfVmSupported}, pvm=${p.avfProtectedVmSupported}, vsock=${p.hasVsock}, perms=${p.avfPermissionGranted}/${p.avfCustomVmPermissionGranted}")
     if (st != null) appendLine("SelfTest: ${st.rawOutput}")
+    if (lastCrash != null) {
+        appendLine("--- Last Crash ---")
+        appendLine(lastCrash)
+    }
 }

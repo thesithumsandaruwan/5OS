@@ -8,6 +8,7 @@
 #include <android/log.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,32 +53,51 @@ static std::string escape_json(const std::string& s) {
     return out;
 }
 
-static void probe_gles_strings(std::string& vendor, std::string& renderer, std::string& version) {
+struct GlesProbeOut {
+    std::string vendor;
+    std::string renderer;
+    std::string version;
+};
+
+static void* probe_gles_worker(void* arg) {
+    auto* out = reinterpret_cast<GlesProbeOut*>(arg);
     EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, nullptr, nullptr)) return;
+    if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, nullptr, nullptr)) return nullptr;
 
     const EGLint cfg_attr[] = {
         EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
-        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
         EGL_NONE
     };
     EGLConfig cfg{};
     EGLint ncfg = 0;
     if (eglChooseConfig(dpy, cfg_attr, &cfg, 1, &ncfg) && ncfg > 0) {
         const EGLint pb_attr[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE};
-        const EGLint ctx_attr[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+        const EGLint ctx_attr[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
         EGLSurface surf = eglCreatePbufferSurface(dpy, cfg, pb_attr);
         EGLContext ctx  = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
         if (surf != EGL_NO_SURFACE && ctx != EGL_NO_CONTEXT && eglMakeCurrent(dpy, surf, surf, ctx)) {
-            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_VENDOR)))   vendor = s;
-            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) renderer = s;
-            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_VERSION)))  version = s;
+            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_VENDOR)))   out->vendor = s;
+            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_RENDERER))) out->renderer = s;
+            if (const char* s = reinterpret_cast<const char*>(glGetString(GL_VERSION)))  out->version = s;
             eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         }
         if (ctx != EGL_NO_CONTEXT) eglDestroyContext(dpy, ctx);
         if (surf != EGL_NO_SURFACE) eglDestroySurface(dpy, surf);
     }
     eglReleaseThread();
+    return nullptr;
+}
+
+static void probe_gles_strings(std::string& vendor, std::string& renderer, std::string& version) {
+    GlesProbeOut out{};
+    pthread_t th{};
+    if (pthread_create(&th, nullptr, probe_gles_worker, &out) == 0) {
+        pthread_join(th, nullptr);
+        vendor = std::move(out.vendor);
+        renderer = std::move(out.renderer);
+        version = std::move(out.version);
+    }
 }
 
 }  // namespace

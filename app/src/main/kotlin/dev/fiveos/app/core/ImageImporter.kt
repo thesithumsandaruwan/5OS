@@ -60,7 +60,7 @@ object ImageImporter {
         onProgress("Extracting ext4 / sparse rootfs in pure userspace (no root/mount)...")
         rootfs.deleteRecursively()
         rootfs.mkdirs()
-        val unpackRes = NativeBridge.nativeUnpackSystemImage(stagedImg.absolutePath, rootfs.absolutePath)
+        val unpackRes = NativeBridge.safeUnpackSystemImage(stagedImg.absolutePath, rootfs.absolutePath)
         stagedImg.delete()
 
         if (!unpackRes.startsWith("OK:")) {

@@ -1,5 +1,9 @@
 package dev.fiveos.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,12 +45,17 @@ fun DashboardScreen(
     session: EngineSessionState,
     importBusyId: String?,
     importStatus: String?,
+    nativeLoadError: String?,
+    lastCrash: String?,
+    onDismissCrash: () -> Unit,
     onStartDemo: () -> Unit,
     onImportImage: (OsContainer) -> Unit,
     onBootContainer: (OsContainer) -> Unit,
     onResumeActive: () -> Unit,
     onStopActive: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -67,6 +77,51 @@ fun DashboardScreen(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
+        }
+
+        if (nativeLoadError != null || lastCrash != null) {
+            item {
+                val diagText = buildString {
+                    if (nativeLoadError != null) appendLine("Native bridge error: $nativeLoadError")
+                    if (lastCrash != null) appendLine(lastCrash)
+                }.trim()
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3F121D)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = if (nativeLoadError != null) "Native Bridge Warning" else "Previous Crash Captured",
+                            color = AccentRose,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = diagText.take(450),
+                            color = TextPrimary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("5OS Diagnostic", diagText))
+                                Toast.makeText(ctx, "Diagnostic log copied", Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text("Copy Log", color = TextPrimary, fontSize = 12.sp)
+                            }
+                            if (lastCrash != null) {
+                                OutlinedButton(onClick = onDismissCrash) {
+                                    Text("Dismiss", color = TextSecondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Host Hardware & Auto-Tuning Banner (highlights Redmi Note 15 Pro 4G / Helio G200 / Mali-G57!)
