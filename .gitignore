@@ -1,0 +1,10 @@
+local.properties
+.gradle/
+app/build/
+build/
+native/runtime/build/
+app/src/main/jniLibs/
+*.apk
+*.iml
+.idea/
+.DS_Store
